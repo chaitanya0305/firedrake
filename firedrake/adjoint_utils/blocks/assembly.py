@@ -195,7 +195,7 @@ class AssembleBlock(Block):
             hessian_input, arity_form, form, c1_rep, space
         )
 
-        ddform = None
+        ddform = ufl.ZeroBaseForm(dform.arguments())
         for other_idx, bv in relevant_dependencies:
             c2_rep = bv.saved_output
             tlm_input = bv.tlm_value
@@ -210,24 +210,18 @@ class AssembleBlock(Block):
                 d2form = firedrake.derivative(expand_derivatives(dform),
                                               c2_rep, tlm_input)
             d2form = expand_derivatives(d2form)
-            # A zero term is a ZeroBaseForm, an empty Form, or a ufl Zero
-            # expression (for example for a Cofunction dependency).
-            if (isinstance(d2form, (ufl.ZeroBaseForm, ufl.constantvalue.Zero))
-                    or (isinstance(d2form, ufl.Form) and d2form.empty())):
+            if d2form == 0:
                 continue
             if isinstance(d2form, ufl.Form):
-                # Add the forms, so that their sum is assembled once, with
-                # one quadrature degree.
-                ddform = d2form if ddform is None else ddform + d2form
+                ddform += d2form
             else:
-                # Assemble each other term alone. For example, the derivative
-                # of an interpolation is an Interpolate, and UFL adds two of
-                # them as an expression (ufl.Sum), which has no arguments.
+                # UFL adds two Interpolate terms as an expression (ufl.Sum),
+                # which has no arguments. Thus assemble each such term alone.
                 hessian_outputs += self.compute_action_adjoint(
                     adj_input, arity_form, dform=d2form
                 )[0]
 
-        if ddform is not None:
+        if ddform != 0:
             hessian_outputs += self.compute_action_adjoint(
                 adj_input, arity_form, dform=ddform
             )[0]
